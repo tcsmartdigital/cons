@@ -1,0 +1,1125 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartHR • ระบบบันทึกข้อมูลบุคลากร</title>
+
+  <!-- Kanit Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@200;300;400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+  <!-- Supabase JS -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Kanit', 'sans-serif'] },
+          colors: {
+            brand: {
+              50:'#f0fdfa',100:'#ccfbf1',200:'#99f6e4',300:'#5eead4',
+              400:'#2dd4bf',500:'#14b8a6',600:'#0d9488',700:'#0f766e',
+              800:'#115e59',900:'#134e4a',950:'#042f2e'
+            },
+            ink:{
+              50:'#f8fafc',100:'#f1f5f9',200:'#e2e8f0',300:'#cbd5e1',
+              400:'#94a3b8',500:'#64748b',600:'#475569',700:'#334155',
+              800:'#1e293b',900:'#0f172a'
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    *{font-family:'Kanit',sans-serif;}
+    body{background:#f1f5f9;}
+    /* scrollbar */
+    ::-webkit-scrollbar{width:10px;height:10px;}
+    ::-webkit-scrollbar-track{background:transparent;}
+    ::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:8px;border:2px solid #f1f5f9;}
+    ::-webkit-scrollbar-thumb:hover{background:#94a3b8;}
+    /* login aurora background */
+    .aurora{
+      background:
+        radial-gradient(900px 500px at 10% 10%, rgba(13,148,136,.35), transparent 60%),
+        radial-gradient(700px 500px at 90% 20%, rgba(56,189,248,.25), transparent 55%),
+        radial-gradient(800px 600px at 50% 100%, rgba(15,118,110,.30), transparent 60%),
+        linear-gradient(135deg,#042f2e 0%,#0f172a 55%,#042f2e 100%);
+    }
+    .glass{ background:rgba(255,255,255,.08); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); }
+    .card{ background:#fff; border:1px solid #e2e8f0; border-radius:1rem; box-shadow:0 1px 2px rgba(15,23,42,.04),0 8px 24px -12px rgba(15,23,42,.12); }
+    .fade-in{ animation:fade .4s ease both; }
+    @keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+    .stagger>*{animation:fade .45s ease both}
+    .stagger>*:nth-child(1){animation-delay:.04s}
+    .stagger>*:nth-child(2){animation-delay:.10s}
+    .stagger>*:nth-child(3){animation-delay:.16s}
+    .stagger>*:nth-child(4){animation-delay:.22s}
+    /* spinner */
+    .spin{ width:42px;height:42px;border-radius:50%;border:4px solid #ccfbf1;border-top-color:#0d9488;animation:rot .8s linear infinite;}
+    .spin-sm{ width:18px;height:18px;border:3px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;display:inline-block;animation:rot .7s linear infinite;}
+    @keyframes rot{to{transform:rotate(360deg)}}
+    /* modal */
+    .modal-backdrop{ background:rgba(2,6,23,.55); backdrop-filter:blur(3px); }
+    .row-enter{ animation:fade .35s ease both; }
+    .nav-active{ background:rgba(255,255,255,.12); color:#fff; }
+    .nav-active .ico{ color:#5eead4; }
+    [x-cloak]{display:none!important;}
+  </style>
+</head>
+
+<body class="text-ink-800">
+
+  <!-- ============ GLOBAL LOADER OVERLAY ============ -->
+  <div id="overlay" class="fixed inset-0 z-[100] hidden items-center justify-center bg-white/70 backdrop-blur-sm">
+    <div class="flex flex-col items-center gap-3">
+      <div class="spin"></div>
+      <p id="overlayText" class="text-sm text-ink-600">กำลังทำงาน...</p>
+    </div>
+  </div>
+
+  <!-- ============ TOAST CONTAINER ============ -->
+  <div id="toastWrap" class="fixed top-4 right-4 z-[110] flex flex-col gap-2 w-[330px] max-w-[90vw]"></div>
+
+  <!-- ============ LOGIN VIEW ============ -->
+  <section id="loginView" class="aurora min-h-screen flex items-center justify-center p-4">
+    <div class="w-full max-w-5xl grid lg:grid-cols-2 gap-0 rounded-3xl overflow-hidden shadow-2xl fade-in">
+
+      <!-- brand panel -->
+      <div class="hidden lg:flex flex-col justify-between p-10 glass text-white">
+        <div class="flex items-center gap-3">
+          <div class="h-11 w-11 rounded-2xl bg-brand-500 grid place-items-center shadow-lg">
+            <i data-lucide="users-round" class="w-6 h-6"></i>
+          </div>
+          <span class="text-xl font-semibold tracking-tight">SmartHR</span>
+        </div>
+        <div>
+          <h1 class="text-4xl font-bold leading-tight">ระบบบันทึก<br/>ข้อมูลบุคลากร</h1>
+          <p class="mt-4 text-white/70 leading-relaxed">
+            จัดการข้อมูลพนักงานในองค์กรอย่างเป็นระบบ
+            พร้อมแดชบอร์ดภาพรวม การกำหนดสิทธิ์ผู้ใช้งาน และการจัดการข้อมูลแบบครบวงจร
+          </p>
+          <div class="mt-6 flex gap-6 text-sm text-white/60">
+            <div><div class="text-2xl font-bold text-white" id="brandStatEmp">—</div>พนักงาน</div>
+            <div><div class="text-2xl font-bold text-white" id="brandStatDept">—</div>แผนก</div>
+          </div>
+        </div>
+        <p class="text-xs text-white/40">© 2025 SmartHR Demo • CRUD + Role Management</p>
+      </div>
+
+      <!-- form panel -->
+      <div class="bg-white p-8 sm:p-10 flex flex-col justify-center">
+        <div class="lg:hidden flex items-center gap-3 mb-6">
+          <div class="h-10 w-10 rounded-xl bg-brand-600 grid place-items-center text-white">
+            <i data-lucide="users-round" class="w-5 h-5"></i>
+          </div>
+          <span class="text-lg font-semibold">SmartHR</span>
+        </div>
+
+        <h2 class="text-2xl font-semibold">เข้าสู่ระบบ</h2>
+        <p class="text-ink-500 text-sm mt-1">กรุณากรอกชื่อผู้ใช้และรหัสผ่าน</p>
+
+        <form id="loginForm" class="mt-7 space-y-4" autocomplete="off">
+          <div>
+            <label class="text-sm font-medium text-ink-700">ชื่อผู้ใช้</label>
+            <div class="mt-1.5 relative">
+              <i data-lucide="user" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-400"></i>
+              <input id="loginUser" type="text" required
+                class="w-full pl-10 pr-3 py-2.5 rounded-xl border border-ink-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none transition"
+                placeholder="admin" />
+            </div>
+          </div>
+          <div>
+            <label class="text-sm font-medium text-ink-700">รหัสผ่าน</label>
+            <div class="mt-1.5 relative">
+              <i data-lucide="lock" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-400"></i>
+              <input id="loginPass" type="password" required
+                class="w-full pl-10 pr-10 py-2.5 rounded-xl border border-ink-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none transition"
+                placeholder="••••••••" />
+              <button type="button" id="togglePass" class="absolute right-3 top-1/2 -translate-y-1/2 text-ink-400 hover:text-ink-600">
+                <i data-lucide="eye" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+
+          <button type="submit" id="loginBtn"
+            class="w-full py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-medium transition flex items-center justify-center gap-2 disabled:opacity-60">
+            <span>เข้าสู่ระบบ</span>
+          </button>
+        </form>
+
+        <div class="mt-6 rounded-xl bg-ink-50 border border-ink-100 p-3.5 text-xs text-ink-600">
+          <p class="font-medium text-ink-700 mb-1.5 flex items-center gap-1">
+            <i data-lucide="key-round" class="w-3.5 h-3.5"></i> บัญชีทดสอบ
+          </p>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" class="quick-login rounded-lg bg-white border border-ink-200 py-1.5 hover:border-brand-400 hover:text-brand-700 transition" data-u="admin" data-p="admin123">Admin</button>
+            <button type="button" class="quick-login rounded-lg bg-white border border-ink-200 py-1.5 hover:border-brand-400 hover:text-brand-700 transition" data-u="hr" data-p="hr123">HR</button>
+            <button type="button" class="quick-login rounded-lg bg-white border border-ink-200 py-1.5 hover:border-brand-400 hover:text-brand-700 transition" data-u="somchai" data-p="emp123">Employee</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ APP SHELL ============ -->
+  <div id="appView" class="hidden min-h-screen">
+    <!-- mobile overlay for sidebar -->
+    <div id="sideBackdrop" class="fixed inset-0 bg-black/40 z-30 hidden lg:hidden"></div>
+
+    <!-- SIDEBAR -->
+    <aside id="sidebar"
+      class="fixed z-40 inset-y-0 left-0 w-64 bg-ink-900 text-ink-300 flex flex-col -translate-x-full lg:translate-x-0 transition-transform duration-300">
+      <div class="h-16 flex items-center gap-3 px-5 border-b border-white/10">
+        <div class="h-9 w-9 rounded-xl bg-brand-500 grid place-items-center text-white">
+          <i data-lucide="users-round" class="w-5 h-5"></i>
+        </div>
+        <span class="text-white font-semibold text-lg">SmartHR</span>
+      </div>
+
+      <nav id="navMenu" class="flex-1 px-3 py-4 space-y-1 text-sm"></nav>
+
+      <div class="p-3 border-t border-white/10">
+        <div class="flex items-center gap-3 px-2 py-2 rounded-xl">
+          <div id="sideAvatar" class="h-9 w-9 rounded-full bg-brand-600 grid place-items-center text-white text-sm font-medium shrink-0"></div>
+          <div class="min-w-0">
+            <p id="sideName" class="text-white text-sm truncate">—</p>
+            <p id="sideRole" class="text-xs text-ink-400 truncate">—</p>
+          </div>
+        </div>
+        <button id="logoutBtn" class="mt-2 w-full flex items-center gap-2 px-3 py-2 rounded-xl text-sm text-ink-300 hover:bg-white/10 hover:text-white transition">
+          <i data-lucide="log-out" class="w-4 h-4"></i> ออกจากระบบ
+        </button>
+      </div>
+    </aside>
+
+    <!-- MAIN -->
+    <div class="lg:pl-64 min-h-screen flex flex-col">
+      <!-- TOPBAR -->
+      <header class="h-16 bg-white border-b border-ink-200 flex items-center gap-3 px-4 sm:px-6 sticky top-0 z-20">
+        <button id="menuBtn" class="lg:hidden p-2 -ml-2 rounded-lg hover:bg-ink-100">
+          <i data-lucide="menu" class="w-5 h-5"></i>
+        </button>
+        <div>
+          <h1 id="pageTitle" class="text-lg font-semibold leading-none">แดชบอร์ด</h1>
+          <p id="pageSub" class="text-xs text-ink-400 mt-1">ภาพรวมระบบ</p>
+        </div>
+        <div class="ml-auto flex items-center gap-2">
+          <span id="roleBadge" class="hidden sm:inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full bg-brand-50 text-brand-700 border border-brand-100"></span>
+        </div>
+      </header>
+
+      <!-- CONTENT -->
+      <main id="content" class="flex-1 p-4 sm:p-6 max-w-[1400px] w-full mx-auto"></main>
+    </div>
+  </div>
+
+  <!-- ============ MODAL ROOT ============ -->
+  <div id="modalRoot" class="fixed inset-0 z-[90] hidden items-center justify-center p-4 modal-backdrop">
+    <div id="modalCard" class="card w-full max-w-lg max-h-[90vh] overflow-y-auto fade-in"></div>
+  </div>
+
+  <!-- ============================================================
+       SCRIPT
+  ============================================================ -->
+  <script>
+  /* =========================================================
+     0) CONFIG  — แก้ 2 ค่านี้ให้ตรงกับโปรเจกต์ Supabase ของคุณ
+     Project Settings -> API -> URL และ anon public key
+  ========================================================= */
+  const SUPABASE_URL = 'https://cdmflqoaslfgqvzrqtfw.supabase.co';        // เช่น https://abcdxyz.supabase.co
+  const SUPABASE_ANON_KEY = 'sb_publishable_kHz2XNgj3NLsmz6D3e850A_YS7ouXtC';
+
+  // หมายเหตุ: ห้ามตั้งชื่อตัวแปร client ว่า "supabase" เพราะชนกับชื่อ Library หลัก
+  // window.supabase คือตัว Library, sb คือ client ของเรา
+  let sb = null;
+  const PHOTO_BUCKET = 'employee-photos';
+
+  /* =========================================================
+     1) SAFE SESSION STORAGE (กันพังในบาง sandbox)
+  ========================================================= */
+  const Store = (() => {
+    let mem = {};
+    let ok = false;
+    try { sessionStorage.setItem('__t','1'); sessionStorage.removeItem('__t'); ok = true; } catch(e){ ok = false; }
+    return {
+      get:(k)=>{ try{ return ok ? sessionStorage.getItem(k) : (mem[k]??null);}catch(e){return mem[k]??null;} },
+      set:(k,v)=>{ try{ ok ? sessionStorage.setItem(k,v) : (mem[k]=v);}catch(e){mem[k]=v;} },
+      del:(k)=>{ try{ ok ? sessionStorage.removeItem(k) : (delete mem[k]);}catch(e){delete mem[k];} }
+    };
+  })();
+
+  /* =========================================================
+     2) STATE
+  ========================================================= */
+  const State = {
+    user: null,        // ผู้ใช้ที่ล็อกอิน
+    page: 'dashboard',
+    employees: [],
+    users: [],
+    search: '',
+    chartA: null, chartB: null
+  };
+
+  /* =========================================================
+     3) UTILITIES — loader, toast, icons, helpers
+  ========================================================= */
+  const $ = (sel, root=document) => root.querySelector(sel);
+  const $$ = (sel, root=document) => [...root.querySelectorAll(sel)];
+
+  function icons(){ if(window.lucide) lucide.createIcons(); }
+
+  function showLoader(text='กำลังทำงาน...'){
+    $('#overlayText').textContent = text;
+    const o = $('#overlay'); o.classList.remove('hidden'); o.classList.add('flex');
+  }
+  function hideLoader(){ const o = $('#overlay'); o.classList.add('hidden'); o.classList.remove('flex'); }
+
+  function toast(msg, type='success'){
+    const map = {
+      success:{ic:'check-circle',cls:'bg-brand-600'},
+      error:{ic:'alert-circle',cls:'bg-rose-600'},
+      info:{ic:'info',cls:'bg-ink-700'}
+    };
+    const t = map[type] || map.info;
+    const el = document.createElement('div');
+    el.className = `text-white ${t.cls} rounded-xl shadow-lg px-4 py-3 text-sm flex items-start gap-2 fade-in`;
+    el.innerHTML = `<i data-lucide="${t.ic}" class="w-4 h-4 mt-0.5 shrink-0"></i><span class="flex-1">${msg}</span>`;
+    $('#toastWrap').appendChild(el);
+    icons();
+    setTimeout(()=>{ el.style.transition='opacity .3s,transform .3s'; el.style.opacity='0'; el.style.transform='translateX(20px)'; setTimeout(()=>el.remove(),300); }, 3200);
+  }
+
+  const baht = (n) => '฿' + Number(n||0).toLocaleString('th-TH',{maximumFractionDigits:0});
+  const initials = (name='') => name.trim().charAt(0) || '?';
+  const escapeHtml = (s='') => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  // อวตารแบบ initial (ใช้แทนเมื่อรูปโหลดไม่ได้)
+  function avatarFallback(el, name){
+    el.outerHTML = `<div class="h-full w-full grid place-items-center bg-brand-100 text-brand-700 font-semibold">${escapeHtml(initials(name))}</div>`;
+  }
+  // ผูก global ให้ onerror ใช้ได้
+  window.__imgFallback = function(img, name){
+    img.onerror = null;
+    const wrap = img.parentElement;
+    if(wrap) wrap.innerHTML = `<div class="h-full w-full grid place-items-center bg-brand-100 text-brand-700 font-semibold">${escapeHtml(initials(name))}</div>`;
+  };
+
+  const ROLE_LABEL = { admin:'ผู้ดูแลระบบ', hr:'ฝ่ายบุคคล', employee:'พนักงาน' };
+  const ROLE_BADGE = {
+    admin:'bg-rose-50 text-rose-700 border-rose-100',
+    hr:'bg-amber-50 text-amber-700 border-amber-100',
+    employee:'bg-brand-50 text-brand-700 border-brand-100'
+  };
+
+  /* =========================================================
+     4) IMAGE COMPRESSION + UPLOAD
+  ========================================================= */
+  // บีบอัดรูปด้วย canvas: ย่อขนาด + แปลงเป็น JPEG คุณภาพต่ำลง
+  function compressImage(file, maxDim=640, quality=0.7){
+    return new Promise((resolve, reject) => {
+      if(!file || !file.type.startsWith('image/')) return reject(new Error('ไฟล์ไม่ใช่รูปภาพ'));
+      const reader = new FileReader();
+      reader.onload = e => {
+        const img = new Image();
+        img.onload = () => {
+          let { width:w, height:h } = img;
+          if(w > h && w > maxDim){ h = Math.round(h*maxDim/w); w = maxDim; }
+          else if(h >= w && h > maxDim){ w = Math.round(w*maxDim/h); h = maxDim; }
+          const canvas = document.createElement('canvas');
+          canvas.width = w; canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#fff'; ctx.fillRect(0,0,w,h); // กันพื้นโปร่งใสกลายเป็นดำ
+          ctx.drawImage(img, 0, 0, w, h);
+          canvas.toBlob(
+            blob => blob ? resolve(blob) : reject(new Error('บีบอัดรูปไม่สำเร็จ')),
+            'image/jpeg', quality
+          );
+        };
+        img.onerror = () => reject(new Error('โหลดรูปไม่สำเร็จ'));
+        img.src = e.target.result;
+      };
+      reader.onerror = () => reject(new Error('อ่านไฟล์ไม่สำเร็จ'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function uploadPhoto(file, empCode){
+    const blob = await compressImage(file);
+    const path = `emp/${empCode||'x'}_${Date.now()}.jpg`;
+    const { error } = await sb.storage.from(PHOTO_BUCKET).upload(path, blob, {
+      contentType:'image/jpeg', upsert:true
+    });
+    if(error) throw error;
+    const { data } = sb.storage.from(PHOTO_BUCKET).getPublicUrl(path);
+    return data.publicUrl;
+  }
+
+  /* =========================================================
+     5) AUTH
+  ========================================================= */
+  function initClient(){
+    if(SUPABASE_URL.includes('YOUR_') || SUPABASE_ANON_KEY.includes('YOUR_')){
+      toast('ยังไม่ได้ตั้งค่า SUPABASE_URL / ANON_KEY ในไฟล์ index.html', 'error');
+      return false;
+    }
+    try {
+      sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      return true;
+    } catch(e){
+      toast('เชื่อมต่อ Supabase ไม่สำเร็จ: ' + e.message, 'error');
+      return false;
+    }
+  }
+
+  async function doLogin(username, password){
+    const { data, error } = await sb.from('users')
+      .select('*').eq('username', username).eq('password', password).maybeSingle();
+    if(error) throw error;
+    return data; // null ถ้าไม่พบ
+  }
+
+  function setSession(user){
+    State.user = user;
+    Store.set('smarthr_uid', user.id);
+  }
+  function clearSession(){
+    State.user = null; Store.del('smarthr_uid');
+  }
+
+  async function restoreSession(){
+    const uid = Store.get('smarthr_uid');
+    if(!uid) return false;
+    try{
+      const { data, error } = await sb.from('users').select('*').eq('id', uid).maybeSingle();
+      if(error || !data){ clearSession(); return false; }
+      State.user = data; return true;
+    }catch(e){ clearSession(); return false; }
+  }
+
+  /* =========================================================
+     6) DATA ACCESS (CRUD)
+  ========================================================= */
+  async function fetchEmployees(){
+    const { data, error } = await sb.from('employees').select('*').order('emp_code',{ascending:true});
+    if(error) throw error;
+    State.employees = data || [];
+  }
+  async function fetchUsers(){
+    const { data, error } = await sb.from('users').select('*').order('created_at',{ascending:true});
+    if(error) throw error;
+    State.users = data || [];
+  }
+  async function createEmployee(payload){
+    const { error } = await sb.from('employees').insert(payload); if(error) throw error;
+  }
+  async function updateEmployee(id, payload){
+    const { error } = await sb.from('employees').update(payload).eq('id', id); if(error) throw error;
+  }
+  async function deleteEmployee(id){
+    const { error } = await sb.from('employees').delete().eq('id', id); if(error) throw error;
+  }
+  async function createUser(payload){
+    const { error } = await sb.from('users').insert(payload); if(error) throw error;
+  }
+  async function updateUser(id, payload){
+    const { error } = await sb.from('users').update(payload).eq('id', id); if(error) throw error;
+  }
+  async function deleteUser(id){
+    const { error } = await sb.from('users').delete().eq('id', id); if(error) throw error;
+  }
+
+  /* =========================================================
+     7) NAVIGATION / ROLE
+  ========================================================= */
+  function menuForRole(role){
+    const all = [
+      { key:'dashboard', label:'แดชบอร์ด', icon:'layout-dashboard', roles:['admin','hr'] },
+      { key:'employees', label:'ข้อมูลพนักงาน', icon:'contact', roles:['admin','hr'] },
+      { key:'users', label:'จัดการผู้ใช้งาน', icon:'shield-check', roles:['admin'] },
+      { key:'profile', label:'ข้อมูลของฉัน', icon:'id-card', roles:['employee'] },
+    ];
+    return all.filter(m => m.roles.includes(role));
+  }
+
+  function renderNav(){
+    const role = State.user.role;
+    const items = menuForRole(role);
+    $('#navMenu').innerHTML = items.map(m => `
+      <button data-nav="${m.key}"
+        class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-white/10 hover:text-white transition ${State.page===m.key?'nav-active':''}">
+        <i data-lucide="${m.icon}" class="w-4.5 h-4.5 ico"></i>
+        <span>${m.label}</span>
+      </button>`).join('');
+    icons();
+    $$('.nav-btn').forEach(b => b.onclick = () => { go(b.dataset.nav); closeSidebar(); });
+  }
+
+  const PAGE_META = {
+    dashboard:{t:'แดชบอร์ด', s:'ภาพรวมระบบบุคลากร'},
+    employees:{t:'ข้อมูลพนักงาน', s:'เพิ่ม / แก้ไข / ลบ ข้อมูลพนักงาน'},
+    users:{t:'จัดการผู้ใช้งาน', s:'กำหนดสิทธิ์และบัญชีผู้ใช้'},
+    profile:{t:'ข้อมูลของฉัน', s:'รายละเอียดพนักงานของคุณ'}
+  };
+
+  function go(page){
+    State.page = page;
+    const meta = PAGE_META[page] || {t:'',s:''};
+    $('#pageTitle').textContent = meta.t;
+    $('#pageSub').textContent = meta.s;
+    renderNav();
+    renderPage();
+  }
+
+  /* =========================================================
+     8) RENDER PAGES
+  ========================================================= */
+  async function renderPage(){
+    const c = $('#content');
+    c.innerHTML = `<div class="grid place-items-center py-20"><div class="spin"></div></div>`;
+    try{
+      if(State.page === 'dashboard'){ await fetchEmployees(); renderDashboard(); }
+      else if(State.page === 'employees'){ await fetchEmployees(); renderEmployees(); }
+      else if(State.page === 'users'){ await fetchUsers(); renderUsers(); }
+      else if(State.page === 'profile'){ await fetchEmployees(); renderProfile(); }
+    }catch(e){
+      c.innerHTML = errorBox(e.message);
+      icons();
+    }
+  }
+
+  function errorBox(msg){
+    return `<div class="card p-8 text-center fade-in">
+      <div class="mx-auto h-12 w-12 rounded-full bg-rose-50 grid place-items-center text-rose-600 mb-3">
+        <i data-lucide="server-crash" class="w-6 h-6"></i>
+      </div>
+      <p class="font-medium text-ink-800">เกิดข้อผิดพลาด</p>
+      <p class="text-sm text-ink-500 mt-1">${escapeHtml(msg)}</p>
+      <button onclick="renderPage()" class="mt-4 px-4 py-2 rounded-xl bg-brand-600 text-white text-sm hover:bg-brand-700">ลองอีกครั้ง</button>
+    </div>`;
+  }
+
+  /* ---------- DASHBOARD ---------- */
+  function renderDashboard(){
+    const emps = State.employees;
+    const total = emps.length;
+    const depts = [...new Set(emps.map(e=>e.department).filter(Boolean))];
+    const totalSalary = emps.reduce((s,e)=>s+Number(e.salary||0),0);
+    const avgSalary = total ? Math.round(totalSalary/total) : 0;
+
+    // group by department
+    const byDept = {};
+    emps.forEach(e=>{ const d=e.department||'ไม่ระบุ'; byDept[d]=(byDept[d]||0)+1; });
+    // avg salary by dept
+    const salByDept = {};
+    emps.forEach(e=>{ const d=e.department||'ไม่ระบุ'; (salByDept[d]=salByDept[d]||[]).push(Number(e.salary||0)); });
+    const salAvg = Object.fromEntries(Object.entries(salByDept).map(([k,v])=>[k, Math.round(v.reduce((a,b)=>a+b,0)/v.length)]));
+
+    const stat = (icon,label,val,color)=>`
+      <div class="card p-5">
+        <div class="flex items-center justify-between">
+          <div>
+            <p class="text-sm text-ink-500">${label}</p>
+            <p class="text-2xl font-bold mt-1">${val}</p>
+          </div>
+          <div class="h-11 w-11 rounded-xl grid place-items-center ${color}">
+            <i data-lucide="${icon}" class="w-5 h-5"></i>
+          </div>
+        </div>
+      </div>`;
+
+    $('#content').innerHTML = `
+      <div class="space-y-5 fade-in">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 stagger">
+          ${stat('users','พนักงานทั้งหมด', total, 'bg-brand-50 text-brand-600')}
+          ${stat('network','จำนวนแผนก', depts.length, 'bg-sky-50 text-sky-600')}
+          ${stat('wallet','เงินเดือนรวม/เดือน', baht(totalSalary), 'bg-amber-50 text-amber-600')}
+          ${stat('trending-up','เงินเดือนเฉลี่ย', baht(avgSalary), 'bg-violet-50 text-violet-600')}
+        </div>
+
+        <div class="grid lg:grid-cols-2 gap-4">
+          <div class="card p-5">
+            <h3 class="font-semibold mb-1 flex items-center gap-2"><i data-lucide="pie-chart" class="w-4 h-4 text-brand-600"></i> สัดส่วนพนักงานตามแผนก</h3>
+            <p class="text-xs text-ink-400 mb-3">จำนวนคนในแต่ละแผนก</p>
+            <div class="h-64"><canvas id="chartDept"></canvas></div>
+          </div>
+          <div class="card p-5">
+            <h3 class="font-semibold mb-1 flex items-center gap-2"><i data-lucide="bar-chart-3" class="w-4 h-4 text-brand-600"></i> เงินเดือนเฉลี่ยตามแผนก</h3>
+            <p class="text-xs text-ink-400 mb-3">หน่วย: บาท/เดือน</p>
+            <div class="h-64"><canvas id="chartSalary"></canvas></div>
+          </div>
+        </div>
+
+        <div class="card p-5">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-semibold flex items-center gap-2"><i data-lucide="clock" class="w-4 h-4 text-brand-600"></i> พนักงานเข้าใหม่ล่าสุด</h3>
+            ${total===0?`<button id="seedBtn" class="text-sm px-3 py-1.5 rounded-lg bg-brand-600 text-white hover:bg-brand-700 flex items-center gap-1"><i data-lucide="sparkles" class="w-4 h-4"></i> เพิ่มข้อมูลตัวอย่าง</button>`:''}
+          </div>
+          ${ total===0
+            ? `<div class="py-10 text-center text-ink-400"><i data-lucide="inbox" class="w-8 h-8 mx-auto mb-2"></i><p>ยังไม่มีข้อมูลพนักงาน</p></div>`
+            : `<div class="space-y-2">${
+                [...emps].sort((a,b)=> new Date(b.created_at)-new Date(a.created_at)).slice(0,5).map(e=>`
+                  <div class="flex items-center gap-3 p-2 rounded-xl hover:bg-ink-50">
+                    ${empAvatar(e,'h-9 w-9')}
+                    <div class="min-w-0 flex-1">
+                      <p class="text-sm font-medium truncate">${escapeHtml(e.full_name)}</p>
+                      <p class="text-xs text-ink-400 truncate">${escapeHtml(e.position||'-')} • ${escapeHtml(e.department||'-')}</p>
+                    </div>
+                    <span class="text-xs text-ink-400">${escapeHtml(e.emp_code)}</span>
+                  </div>`).join('')
+              }</div>`
+          }
+        </div>
+      </div>`;
+    icons();
+
+    if(total===0){ const sb2=$('#seedBtn'); if(sb2) sb2.onclick = seedSample; return; }
+
+    // charts
+    const palette = ['#0d9488','#0ea5e9','#f59e0b','#8b5cf6','#ef4444','#10b981','#ec4899','#64748b'];
+    if(State.chartA) State.chartA.destroy();
+    if(State.chartB) State.chartB.destroy();
+
+    State.chartA = new Chart($('#chartDept'), {
+      type:'doughnut',
+      data:{ labels:Object.keys(byDept), datasets:[{ data:Object.values(byDept), backgroundColor:palette, borderWidth:2, borderColor:'#fff' }] },
+      options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{ position:'right', labels:{ font:{family:'Kanit'}, usePointStyle:true, padding:14 } } } }
+    });
+    State.chartB = new Chart($('#chartSalary'), {
+      type:'bar',
+      data:{ labels:Object.keys(salAvg), datasets:[{ label:'เงินเดือนเฉลี่ย', data:Object.values(salAvg), backgroundColor:'#0d9488', borderRadius:8, maxBarThickness:46 }] },
+      options:{ responsive:true, maintainAspectRatio:false, plugins:{ legend:{display:false} },
+        scales:{ y:{ ticks:{ font:{family:'Kanit'}, callback:v=>'฿'+(v/1000)+'k' }, grid:{color:'#f1f5f9'} }, x:{ ticks:{font:{family:'Kanit'}}, grid:{display:false} } } }
+    });
+  }
+
+  function empAvatar(e, size='h-10 w-10'){
+    if(e.photo_url){
+      return `<div class="${size} rounded-full overflow-hidden shrink-0 bg-ink-100">
+        <img src="${escapeHtml(e.photo_url)}" alt="" class="h-full w-full object-cover" onerror="window.__imgFallback(this,'${escapeHtml(e.full_name)}')">
+      </div>`;
+    }
+    return `<div class="${size} rounded-full bg-brand-100 text-brand-700 grid place-items-center font-semibold shrink-0">${escapeHtml(initials(e.full_name))}</div>`;
+  }
+
+  /* ---------- EMPLOYEES ---------- */
+  function renderEmployees(){
+    const canEdit = ['admin','hr'].includes(State.user.role);
+    const list = filterEmployees();
+    $('#content').innerHTML = `
+      <div class="space-y-4 fade-in">
+        <div class="card p-4 flex flex-col sm:flex-row gap-3 sm:items-center">
+          <div class="relative flex-1">
+            <i data-lucide="search" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ink-400"></i>
+            <input id="empSearch" value="${escapeHtml(State.search)}" placeholder="ค้นหาชื่อ / รหัส / แผนก / ตำแหน่ง"
+              class="w-full pl-10 pr-3 py-2.5 rounded-xl border border-ink-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none">
+          </div>
+          ${canEdit?`<button id="addEmpBtn" class="px-4 py-2.5 rounded-xl bg-brand-600 text-white hover:bg-brand-700 flex items-center justify-center gap-2 shrink-0">
+            <i data-lucide="plus" class="w-4 h-4"></i> เพิ่มพนักงาน</button>`:''}
+        </div>
+
+        <div class="card overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead class="bg-ink-50 text-ink-500 text-left">
+                <tr>
+                  <th class="px-4 py-3 font-medium">พนักงาน</th>
+                  <th class="px-4 py-3 font-medium hidden md:table-cell">แผนก / ตำแหน่ง</th>
+                  <th class="px-4 py-3 font-medium hidden lg:table-cell">ติดต่อ</th>
+                  <th class="px-4 py-3 font-medium text-right">เงินเดือน</th>
+                  ${canEdit?'<th class="px-4 py-3 font-medium text-right">จัดการ</th>':''}
+                </tr>
+              </thead>
+              <tbody id="empBody" class="divide-y divide-ink-100"></tbody>
+            </table>
+          </div>
+          <div id="empEmpty" class="hidden py-14 text-center text-ink-400">
+            <i data-lucide="search-x" class="w-8 h-8 mx-auto mb-2"></i><p>ไม่พบข้อมูลพนักงาน</p>
+          </div>
+          <div class="px-4 py-3 text-xs text-ink-400 border-t border-ink-100">ทั้งหมด <span id="empCount">0</span> รายการ</div>
+        </div>
+      </div>`;
+    icons();
+
+    drawEmpRows(list, canEdit);
+
+    const s = $('#empSearch');
+    if(s){
+      s.oninput = (e)=>{ State.search = e.target.value; const l=filterEmployees(); drawEmpRows(l, canEdit); };
+      s.focus(); s.setSelectionRange(s.value.length, s.value.length);
+    }
+    const add = $('#addEmpBtn'); if(add) add.onclick = ()=> openEmpModal(null);
+  }
+
+  function filterEmployees(){
+    const q = State.search.trim().toLowerCase();
+    if(!q) return State.employees;
+    return State.employees.filter(e =>
+      [e.full_name,e.emp_code,e.department,e.position,e.email,e.phone]
+      .some(v => (v||'').toLowerCase().includes(q)));
+  }
+
+  function drawEmpRows(list, canEdit){
+    const body = $('#empBody');
+    $('#empCount').textContent = list.length;
+    $('#empEmpty').classList.toggle('hidden', list.length>0);
+    body.innerHTML = list.map(e=>`
+      <tr class="row-enter hover:bg-ink-50/60">
+        <td class="px-4 py-3">
+          <div class="flex items-center gap-3">
+            ${empAvatar(e)}
+            <div class="min-w-0">
+              <p class="font-medium truncate">${escapeHtml(e.full_name)}</p>
+              <p class="text-xs text-ink-400">${escapeHtml(e.emp_code)}</p>
+            </div>
+          </div>
+        </td>
+        <td class="px-4 py-3 hidden md:table-cell">
+          <p>${escapeHtml(e.position||'-')}</p>
+          <p class="text-xs text-ink-400">${escapeHtml(e.department||'-')}</p>
+        </td>
+        <td class="px-4 py-3 hidden lg:table-cell text-ink-600">
+          <p class="text-xs flex items-center gap-1"><i data-lucide="phone" class="w-3 h-3"></i> ${escapeHtml(e.phone||'-')}</p>
+          <p class="text-xs flex items-center gap-1 mt-0.5"><i data-lucide="mail" class="w-3 h-3"></i> ${escapeHtml(e.email||'-')}</p>
+        </td>
+        <td class="px-4 py-3 text-right font-medium">${baht(e.salary)}</td>
+        ${canEdit?`<td class="px-4 py-3">
+          <div class="flex items-center justify-end gap-1">
+            <button data-edit="${e.id}" class="p-2 rounded-lg hover:bg-brand-50 text-ink-500 hover:text-brand-600" title="แก้ไข"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+            <button data-del="${e.id}" class="p-2 rounded-lg hover:bg-rose-50 text-ink-500 hover:text-rose-600" title="ลบ"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+          </div>
+        </td>`:''}
+      </tr>`).join('');
+    icons();
+    if(canEdit){
+      $$('[data-edit]',body).forEach(b=> b.onclick=()=> openEmpModal(State.employees.find(x=>x.id===b.dataset.edit)));
+      $$('[data-del]',body).forEach(b=> b.onclick=()=> confirmDeleteEmp(State.employees.find(x=>x.id===b.dataset.del)));
+    }
+  }
+
+  /* ---------- EMPLOYEE MODAL (Create/Update) ---------- */
+  let _pendingPhoto = null; // ไฟล์รูปที่เลือกไว้รออัปโหลด
+  function openEmpModal(emp){
+    _pendingPhoto = null;
+    const isEdit = !!emp;
+    const e = emp || {};
+    $('#modalCard').innerHTML = `
+      <form id="empForm" class="p-6">
+        <div class="flex items-center justify-between mb-5">
+          <h3 class="text-lg font-semibold flex items-center gap-2">
+            <i data-lucide="${isEdit?'pencil':'user-plus'}" class="w-5 h-5 text-brand-600"></i>
+            ${isEdit?'แก้ไขข้อมูลพนักงาน':'เพิ่มพนักงานใหม่'}
+          </h3>
+          <button type="button" id="closeModal" class="p-2 rounded-lg hover:bg-ink-100"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+
+        <div class="flex items-center gap-4 mb-5">
+          <div id="photoPreview" class="h-20 w-20 rounded-2xl overflow-hidden bg-ink-100 grid place-items-center text-brand-700 bg-brand-50 font-semibold text-2xl shrink-0">
+            ${ e.photo_url ? `<img src="${escapeHtml(e.photo_url)}" class="h-full w-full object-cover" onerror="window.__imgFallback(this,'${escapeHtml(e.full_name||'')}')">` : escapeHtml(initials(e.full_name||'?')) }
+          </div>
+          <div>
+            <label class="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-ink-200 cursor-pointer hover:border-brand-400 text-sm">
+              <i data-lucide="upload" class="w-4 h-4"></i> เลือกรูป
+              <input id="photoInput" type="file" accept="image/*" class="hidden">
+            </label>
+            <p class="text-xs text-ink-400 mt-1.5">ระบบจะบีบอัดรูปอัตโนมัติ (สูงสุด 640px)</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          ${field('emp_code','รหัสพนักงาน*', e.emp_code, 'EMP011')}
+          ${field('full_name','ชื่อ-สกุล*', e.full_name, 'ชื่อ นามสกุล')}
+          ${field('department','แผนก', e.department, 'เช่น ไอที')}
+          ${field('position','ตำแหน่ง', e.position, 'เช่น โปรแกรมเมอร์')}
+          ${field('salary','เงินเดือน', e.salary, '30000','number')}
+          ${field('phone','เบอร์โทร', e.phone, '08x-xxx-xxxx')}
+          ${field('email','อีเมล', e.email, 'name@company.com','email')}
+          ${field('hire_date','วันที่เริ่มงาน', e.hire_date, '', 'date')}
+        </div>
+
+        <div class="flex gap-2 mt-6">
+          <button type="button" id="cancelModal" class="flex-1 py-2.5 rounded-xl border border-ink-200 hover:bg-ink-50">ยกเลิก</button>
+          <button type="submit" id="saveEmp" class="flex-1 py-2.5 rounded-xl bg-brand-600 text-white hover:bg-brand-700 flex items-center justify-center gap-2">
+            <span>${isEdit?'บันทึกการแก้ไข':'เพิ่มพนักงาน'}</span>
+          </button>
+        </div>
+      </form>`;
+    openModal();
+    icons();
+
+    $('#photoInput').onchange = (ev)=>{
+      const f = ev.target.files[0]; if(!f) return;
+      _pendingPhoto = f;
+      const url = URL.createObjectURL(f);
+      $('#photoPreview').innerHTML = `<img src="${url}" class="h-full w-full object-cover">`;
+    };
+
+    $('#empForm').onsubmit = async (ev)=>{
+      ev.preventDefault();
+      const f = ev.target;
+      const payload = {
+        emp_code: f.emp_code.value.trim(),
+        full_name: f.full_name.value.trim(),
+        department: f.department.value.trim() || null,
+        position: f.position.value.trim() || null,
+        salary: f.salary.value ? Number(f.salary.value) : 0,
+        phone: f.phone.value.trim() || null,
+        email: f.email.value.trim() || null,
+        hire_date: f.hire_date.value || null
+      };
+      if(!payload.emp_code || !payload.full_name){ toast('กรุณากรอกรหัสพนักงานและชื่อ-สกุล','error'); return; }
+
+      const btn = $('#saveEmp'); btn.disabled=true; btn.innerHTML='<span class="spin-sm"></span><span>กำลังบันทึก...</span>';
+      try{
+        if(_pendingPhoto){
+          btn.innerHTML='<span class="spin-sm"></span><span>กำลังอัปโหลดรูป...</span>';
+          payload.photo_url = await uploadPhoto(_pendingPhoto, payload.emp_code);
+        }
+        if(isEdit){ await updateEmployee(e.id, payload); toast('แก้ไขข้อมูลเรียบร้อย'); }
+        else { await createEmployee(payload); toast('เพิ่มพนักงานเรียบร้อย'); }
+        closeModal();
+        await fetchEmployees();
+        State.page==='dashboard' ? renderDashboard() : renderEmployees();
+      }catch(err){
+        toast('บันทึกไม่สำเร็จ: ' + (err.message||err), 'error');
+        btn.disabled=false; btn.textContent = isEdit?'บันทึกการแก้ไข':'เพิ่มพนักงาน';
+      }
+    };
+  }
+
+  function field(name,label,val,ph='',type='text'){
+    return `<div ${name==='full_name'||name==='emp_code'?'class="sm:col-span-1"':''}>
+      <label class="text-sm font-medium text-ink-700">${label}</label>
+      <input name="${name}" type="${type}" value="${val!=null?escapeHtml(String(val)):''}" placeholder="${ph}"
+        class="mt-1 w-full px-3 py-2.5 rounded-xl border border-ink-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none">
+    </div>`;
+  }
+
+  function confirmDeleteEmp(emp){
+    $('#modalCard').innerHTML = `
+      <div class="p-6 text-center">
+        <div class="mx-auto h-12 w-12 rounded-full bg-rose-50 grid place-items-center text-rose-600 mb-3"><i data-lucide="trash-2" class="w-6 h-6"></i></div>
+        <h3 class="text-lg font-semibold">ยืนยันการลบ</h3>
+        <p class="text-sm text-ink-500 mt-1">ต้องการลบ <b>${escapeHtml(emp.full_name)}</b> (${escapeHtml(emp.emp_code)}) ใช่หรือไม่?<br>การกระทำนี้ไม่สามารถย้อนกลับได้</p>
+        <div class="flex gap-2 mt-6">
+          <button id="cancelModal" class="flex-1 py-2.5 rounded-xl border border-ink-200 hover:bg-ink-50">ยกเลิก</button>
+          <button id="okDel" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-white hover:bg-rose-700 flex items-center justify-center gap-2">ลบข้อมูล</button>
+        </div>
+      </div>`;
+    openModal(); icons();
+    $('#okDel').onclick = async ()=>{
+      const b=$('#okDel'); b.disabled=true; b.innerHTML='<span class="spin-sm"></span> กำลังลบ...';
+      try{
+        await deleteEmployee(emp.id);
+        toast('ลบข้อมูลเรียบร้อย');
+        closeModal(); await fetchEmployees(); renderEmployees();
+      }catch(err){ toast('ลบไม่สำเร็จ: '+err.message,'error'); b.disabled=false; b.textContent='ลบข้อมูล'; }
+    };
+  }
+
+  /* ---------- USERS (admin) ---------- */
+  function renderUsers(){
+    const list = State.users;
+    $('#content').innerHTML = `
+      <div class="space-y-4 fade-in">
+        <div class="card p-4 flex justify-between items-center">
+          <p class="text-sm text-ink-500">ผู้ใช้งานระบบทั้งหมด <b class="text-ink-800">${list.length}</b> บัญชี</p>
+          <button id="addUserBtn" class="px-4 py-2.5 rounded-xl bg-brand-600 text-white hover:bg-brand-700 flex items-center gap-2">
+            <i data-lucide="user-plus" class="w-4 h-4"></i> เพิ่มผู้ใช้</button>
+        </div>
+        <div class="card overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead class="bg-ink-50 text-ink-500 text-left">
+                <tr>
+                  <th class="px-4 py-3 font-medium">ชื่อ-สกุล</th>
+                  <th class="px-4 py-3 font-medium">ชื่อผู้ใช้</th>
+                  <th class="px-4 py-3 font-medium">สิทธิ์</th>
+                  <th class="px-4 py-3 font-medium text-right">จัดการ</th>
+                </tr>
+              </thead>
+              <tbody id="userBody" class="divide-y divide-ink-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>`;
+    icons();
+    drawUserRows(list);
+    $('#addUserBtn').onclick = ()=> openUserModal(null);
+  }
+
+  function drawUserRows(list){
+    const body=$('#userBody');
+    body.innerHTML = list.map(u=>`
+      <tr class="row-enter hover:bg-ink-50/60">
+        <td class="px-4 py-3">
+          <div class="flex items-center gap-3">
+            <div class="h-9 w-9 rounded-full bg-brand-100 text-brand-700 grid place-items-center font-semibold">${escapeHtml(initials(u.full_name))}</div>
+            <span class="font-medium">${escapeHtml(u.full_name)}</span>
+          </div>
+        </td>
+        <td class="px-4 py-3 text-ink-600">@${escapeHtml(u.username)}</td>
+        <td class="px-4 py-3"><span class="text-xs px-2.5 py-1 rounded-full border ${ROLE_BADGE[u.role]}">${ROLE_LABEL[u.role]}</span></td>
+        <td class="px-4 py-3">
+          <div class="flex items-center justify-end gap-1">
+            <button data-uedit="${u.id}" class="p-2 rounded-lg hover:bg-brand-50 text-ink-500 hover:text-brand-600"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+            <button data-udel="${u.id}" class="p-2 rounded-lg hover:bg-rose-50 text-ink-500 hover:text-rose-600" ${u.id===State.user.id?'disabled title="ลบบัญชีตนเองไม่ได้" style="opacity:.4;cursor:not-allowed"':''}><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+          </div>
+        </td>
+      </tr>`).join('');
+    icons();
+    $$('[data-uedit]',body).forEach(b=> b.onclick=()=> openUserModal(State.users.find(x=>x.id===b.dataset.uedit)));
+    $$('[data-udel]',body).forEach(b=> { if(!b.disabled) b.onclick=()=> confirmDeleteUser(State.users.find(x=>x.id===b.dataset.udel)); });
+  }
+
+  function openUserModal(user){
+    const isEdit=!!user; const u=user||{};
+    $('#modalCard').innerHTML = `
+      <form id="userForm" class="p-6">
+        <div class="flex items-center justify-between mb-5">
+          <h3 class="text-lg font-semibold flex items-center gap-2"><i data-lucide="${isEdit?'pencil':'user-plus'}" class="w-5 h-5 text-brand-600"></i>${isEdit?'แก้ไขผู้ใช้':'เพิ่มผู้ใช้ใหม่'}</h3>
+          <button type="button" id="closeModal" class="p-2 rounded-lg hover:bg-ink-100"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+        <div class="space-y-3">
+          ${field('full_name','ชื่อ-สกุล*', u.full_name,'ชื่อ นามสกุล')}
+          ${field('username','ชื่อผู้ใช้*', u.username,'username')}
+          <div>
+            <label class="text-sm font-medium text-ink-700">รหัสผ่าน${isEdit?' (เว้นว่างหากไม่เปลี่ยน)':'*'}</label>
+            <input name="password" type="text" placeholder="${isEdit?'••••••':'ตั้งรหัสผ่าน'}"
+              class="mt-1 w-full px-3 py-2.5 rounded-xl border border-ink-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none">
+          </div>
+          <div>
+            <label class="text-sm font-medium text-ink-700">สิทธิ์การใช้งาน*</label>
+            <select name="role" class="mt-1 w-full px-3 py-2.5 rounded-xl border border-ink-200 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 outline-none bg-white">
+              <option value="employee" ${u.role==='employee'?'selected':''}>พนักงาน (Employee)</option>
+              <option value="hr" ${u.role==='hr'?'selected':''}>ฝ่ายบุคคล (HR)</option>
+              <option value="admin" ${u.role==='admin'?'selected':''}>ผู้ดูแลระบบ (Admin)</option>
+            </select>
+          </div>
+        </div>
+        <div class="flex gap-2 mt-6">
+          <button type="button" id="cancelModal" class="flex-1 py-2.5 rounded-xl border border-ink-200 hover:bg-ink-50">ยกเลิก</button>
+          <button type="submit" id="saveUser" class="flex-1 py-2.5 rounded-xl bg-brand-600 text-white hover:bg-brand-700">${isEdit?'บันทึก':'เพิ่มผู้ใช้'}</button>
+        </div>
+      </form>`;
+    openModal(); icons();
+
+    $('#userForm').onsubmit = async (ev)=>{
+      ev.preventDefault(); const f=ev.target;
+      const payload = {
+        full_name: f.full_name.value.trim(),
+        username: f.username.value.trim(),
+        role: f.role.value
+      };
+      const pass = f.password.value.trim();
+      if(!payload.full_name || !payload.username){ toast('กรุณากรอกชื่อและชื่อผู้ใช้','error'); return; }
+      if(!isEdit && !pass){ toast('กรุณาตั้งรหัสผ่าน','error'); return; }
+      if(pass) payload.password = pass;
+
+      const btn=$('#saveUser'); btn.disabled=true; btn.innerHTML='<span class="spin-sm"></span> บันทึก...';
+      try{
+        if(isEdit) await updateUser(u.id, payload);
+        else await createUser(payload);
+        toast(isEdit?'แก้ไขผู้ใช้เรียบร้อย':'เพิ่มผู้ใช้เรียบร้อย');
+        closeModal(); await fetchUsers(); renderUsers();
+      }catch(err){ toast('บันทึกไม่สำเร็จ: '+(err.message||err),'error'); btn.disabled=false; btn.textContent=isEdit?'บันทึก':'เพิ่มผู้ใช้'; }
+    };
+  }
+
+  function confirmDeleteUser(u){
+    $('#modalCard').innerHTML = `
+      <div class="p-6 text-center">
+        <div class="mx-auto h-12 w-12 rounded-full bg-rose-50 grid place-items-center text-rose-600 mb-3"><i data-lucide="trash-2" class="w-6 h-6"></i></div>
+        <h3 class="text-lg font-semibold">ยืนยันการลบผู้ใช้</h3>
+        <p class="text-sm text-ink-500 mt-1">ลบบัญชี <b>@${escapeHtml(u.username)}</b> (${escapeHtml(u.full_name)}) ?</p>
+        <div class="flex gap-2 mt-6">
+          <button id="cancelModal" class="flex-1 py-2.5 rounded-xl border border-ink-200 hover:bg-ink-50">ยกเลิก</button>
+          <button id="okUDel" class="flex-1 py-2.5 rounded-xl bg-rose-600 text-white hover:bg-rose-700">ลบบัญชี</button>
+        </div>
+      </div>`;
+    openModal(); icons();
+    $('#okUDel').onclick = async ()=>{
+      const b=$('#okUDel'); b.disabled=true; b.innerHTML='<span class="spin-sm"></span> กำลังลบ...';
+      try{ await deleteUser(u.id); toast('ลบบัญชีเรียบร้อย'); closeModal(); await fetchUsers(); renderUsers(); }
+      catch(err){ toast('ลบไม่สำเร็จ: '+err.message,'error'); b.disabled=false; b.textContent='ลบบัญชี'; }
+    };
+  }
+
+  /* ---------- PROFILE (employee self view) ---------- */
+  function renderProfile(){
+    const me = State.employees.find(e => e.user_id === State.user.id);
+    if(!me){
+      $('#content').innerHTML = `<div class="card p-10 text-center fade-in">
+        <div class="mx-auto h-12 w-12 rounded-full bg-amber-50 grid place-items-center text-amber-600 mb-3"><i data-lucide="user-x" class="w-6 h-6"></i></div>
+        <p class="font-medium">ยังไม่มีข้อมูลพนักงานที่ผูกกับบัญชีนี้</p>
+        <p class="text-sm text-ink-500 mt-1">กรุณาติดต่อฝ่ายบุคคลเพื่อเพิ่มข้อมูลของคุณ</p>
+      </div>`; icons(); return;
+    }
+    const row=(ico,label,val)=>`
+      <div class="flex items-center gap-3 py-3 border-b border-ink-100 last:border-0">
+        <div class="h-9 w-9 rounded-lg bg-ink-50 grid place-items-center text-ink-500"><i data-lucide="${ico}" class="w-4 h-4"></i></div>
+        <div><p class="text-xs text-ink-400">${label}</p><p class="font-medium">${escapeHtml(val||'-')}</p></div>
+      </div>`;
+    $('#content').innerHTML = `
+      <div class="max-w-2xl mx-auto fade-in">
+        <div class="card overflow-hidden">
+          <div class="bg-gradient-to-br from-brand-600 to-brand-800 h-28"></div>
+          <div class="px-6 pb-6">
+            <div class="-mt-12 flex items-end gap-4">
+              <div class="h-24 w-24 rounded-2xl overflow-hidden ring-4 ring-white bg-brand-50 grid place-items-center text-brand-700 text-3xl font-semibold shadow">
+                ${ me.photo_url ? `<img src="${escapeHtml(me.photo_url)}" class="h-full w-full object-cover" onerror="window.__imgFallback(this,'${escapeHtml(me.full_name)}')">` : escapeHtml(initials(me.full_name)) }
+              </div>
+              <div class="pb-1">
+                <h2 class="text-xl font-semibold">${escapeHtml(me.full_name)}</h2>
+                <p class="text-sm text-ink-500">${escapeHtml(me.position||'-')} • ${escapeHtml(me.department||'-')}</p>
+              </div>
+            </div>
+            <div class="mt-6 grid sm:grid-cols-2 gap-x-6">
+              ${row('hash','รหัสพนักงาน', me.emp_code)}
+              ${row('wallet','เงินเดือน', baht(me.salary))}
+              ${row('phone','เบอร์โทร', me.phone)}
+              ${row('mail','อีเมล', me.email)}
+              ${row('building-2','แผนก', me.department)}
+              ${row('calendar','วันที่เริ่มงาน', me.hire_date)}
+            </div>
+          </div>
+        </div>
+      </div>`;
+    icons();
+  }
+
+  /* ---------- SEED SAMPLE (จากหน้าเว็บ) ---------- */
+  async function seedSample(){
+    showLoader('กำลังเพิ่มข้อมูลตัวอย่าง...');
+    const sample = [
+      {emp_code:'EMP001',full_name:'สมชาย ใจดี',department:'ฝ่ายขาย',position:'หัวหน้าฝ่ายขาย',salary:45000,phone:'081-111-1111',email:'somchai@smarthr.co',hire_date:'2021-02-10'},
+      {emp_code:'EMP002',full_name:'วิภา แสนสุข',department:'การตลาด',position:'นักการตลาด',salary:32000,phone:'082-222-2222',email:'wipa@smarthr.co',hire_date:'2022-06-01'},
+      {emp_code:'EMP003',full_name:'ธนวัฒน์ มั่นคง',department:'ไอที',position:'โปรแกรมเมอร์',salary:38000,phone:'083-333-3333',email:'thana@smarthr.co',hire_date:'2020-11-20'},
+      {emp_code:'EMP004',full_name:'ปรียา ทองคำ',department:'บัญชี',position:'นักบัญชี',salary:30000,phone:'084-444-4444',email:'preeya@smarthr.co',hire_date:'2023-01-15'},
+      {emp_code:'EMP005',full_name:'อนุชา เกษมสุข',department:'ไอที',position:'นักวิเคราะห์ระบบ',salary:42000,phone:'085-555-5555',email:'anucha@smarthr.co',hire_date:'2019-08-05'}
+    ];
+    try{
+      const { error } = await sb.from('employees').insert(sample);
+      if(error) throw error;
+      toast('เพิ่มข้อมูลตัวอย่างเรียบร้อย');
+      await fetchEmployees(); renderDashboard();
+    }catch(err){ toast('เพิ่มไม่สำเร็จ: '+err.message,'error'); }
+    finally{ hideLoader(); }
+  }
+
+  /* =========================================================
+     9) MODAL HELPERS
+  ========================================================= */
+  function openModal(){ const r=$('#modalRoot'); r.classList.remove('hidden'); r.classList.add('flex');
+    // bind close buttons (อาจมีหลายปุ่ม)
+    setTimeout(()=>{ $$('#closeModal,#cancelModal').forEach(b=> b.onclick=closeModal); },0);
+  }
+  function closeModal(){ const r=$('#modalRoot'); r.classList.add('hidden'); r.classList.remove('flex'); $('#modalCard').innerHTML=''; }
+  $('#modalRoot').addEventListener('click', (e)=>{ if(e.target.id==='modalRoot') closeModal(); });
+
+  /* =========================================================
+     10) SHELL HELPERS (sidebar mobile)
+  ========================================================= */
+  function openSidebar(){ $('#sidebar').classList.remove('-translate-x-full'); $('#sideBackdrop').classList.remove('hidden'); }
+  function closeSidebar(){ $('#sidebar').classList.add('-translate-x-full'); $('#sideBackdrop').classList.add('hidden'); }
+
+  /* =========================================================
+     11) ENTER APP
+  ========================================================= */
+  function enterApp(){
+    const u = State.user;
+    $('#loginView').classList.add('hidden');
+    $('#appView').classList.remove('hidden');
+    $('#sideName').textContent = u.full_name;
+    $('#sideRole').textContent = ROLE_LABEL[u.role];
+    $('#sideAvatar').textContent = initials(u.full_name);
+    const rb=$('#roleBadge'); rb.className = `hidden sm:inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full border ${ROLE_BADGE[u.role]}`;
+    rb.textContent = ROLE_LABEL[u.role];
+    // หน้าเริ่มต้นตามสิทธิ์
+    const first = menuForRole(u.role)[0]?.key || 'profile';
+    go(first);
+    icons();
+  }
+
+  /* =========================================================
+     12) EVENT BINDINGS
+  ========================================================= */
+  // toggle password
+  $('#togglePass').onclick = ()=>{
+    const inp=$('#loginPass'); const ic=$('#togglePass i');
+    if(inp.type==='password'){ inp.type='text'; ic.setAttribute('data-lucide','eye-off'); }
+    else { inp.type='password'; ic.setAttribute('data-lucide','eye'); }
+    icons();
+  };
+  // quick login
+  $$('.quick-login').forEach(b=> b.onclick=()=>{ $('#loginUser').value=b.dataset.u; $('#loginPass').value=b.dataset.p; });
+
+  // login submit
+  $('#loginForm').onsubmit = async (e)=>{
+    e.preventDefault();
+    const username=$('#loginUser').value.trim(), password=$('#loginPass').value;
+    if(!username||!password){ toast('กรอกข้อมูลให้ครบ','error'); return; }
+    const btn=$('#loginBtn'); btn.disabled=true; const old=btn.innerHTML;
+    btn.innerHTML='<span class="spin-sm"></span><span>กำลังเข้าสู่ระบบ...</span>';
+    try{
+      const user = await doLogin(username, password);
+      if(!user){ toast('ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง','error'); btn.disabled=false; btn.innerHTML=old; return; }
+      setSession(user);
+      btn.disabled=false; btn.innerHTML=old;
+      enterApp();
+      toast('ยินดีต้อนรับ '+user.full_name);
+    }catch(err){
+      toast('เข้าสู่ระบบไม่สำเร็จ: '+(err.message||err),'error');
+      btn.disabled=false; btn.innerHTML=old;
+    }
+  };
+
+  // logout
+  $('#logoutBtn').onclick = ()=>{
+    clearSession();
+    $('#appView').classList.add('hidden');
+    $('#loginView').classList.remove('hidden');
+    $('#loginForm').reset();
+    // คืนค่าปุ่มเข้าสู่ระบบ (กันปุ่มค้างสถานะ "กำลังเข้าสู่ระบบ...")
+    const lb=$('#loginBtn'); lb.disabled=false; lb.innerHTML='<span>เข้าสู่ระบบ</span>';
+    closeSidebar();
+    toast('ออกจากระบบแล้ว','info');
+  };
+
+  // sidebar mobile
+  $('#menuBtn').onclick = openSidebar;
+  $('#sideBackdrop').onclick = closeSidebar;
+
+  /* =========================================================
+     13) BOOT
+  ========================================================= */
+  (async function boot(){
+    icons();
+    if(!initClient()) return; // ยังไม่ตั้งค่า config
+
+    // โหลดสถิติโชว์หน้า login (ไม่บังคับ)
+    try{
+      const { count:empCount } = await sb.from('employees').select('*',{count:'exact',head:true});
+      const { data:emps } = await sb.from('employees').select('department');
+      const depts = new Set((emps||[]).map(x=>x.department).filter(Boolean));
+      $('#brandStatEmp').textContent = empCount ?? '0';
+      $('#brandStatDept').textContent = depts.size || '0';
+    }catch(e){ /* เงียบไว้ ไม่กระทบ login */ }
+
+    // กู้ session เดิม
+    if(await restoreSession()) enterApp();
+  })();
+  </script>
+</body>
+</html>
